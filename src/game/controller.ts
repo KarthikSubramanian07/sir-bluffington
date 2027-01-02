@@ -379,7 +379,7 @@ export class GameController {
 
     stats.handsPlayed += 1;
     stats.netChips += delta;
-    const humanWon = result.winningsByPlayer[HUMAN_ID] ?? 0;
+    const humanWon = result.wonByPlayer[HUMAN_ID] ?? 0;
     if (humanWon > 0) {
       stats.handsWon += 1;
       stats.biggestPotWon = Math.max(stats.biggestPotWon, humanWon);

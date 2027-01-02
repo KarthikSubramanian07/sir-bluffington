@@ -26,8 +26,9 @@ export function GameAnnouncer({ snap }: { snap: Snapshot }) {
     parts.push(`Hand ${snap.handNumber}. Pot ${pot}.`);
 
     if (snap.phase === "showdown" && snap.showdown) {
-      const heroWon = (snap.showdown.winningsByPlayer.hero ?? 0) > 0;
+      const heroWon = (snap.showdown.wonByPlayer.hero ?? 0) > 0;
       const winners = snap.showdown.awards
+        .filter((a) => !a.isUncalledBet)
         .flatMap((a) => a.winnerIds)
         .map((id) => state.players.find((p) => p.id === id)?.name ?? id);
       const unique = [...new Set(winners)];

@@ -144,8 +144,8 @@ export function Table({ controller, snap }: { controller: GameController; snap: 
               isThinking={snap.thinkingSeat === p.seatIndex}
               isActor={state.actor === p.seatIndex && phase === "hand"}
               revealCards={revealAll && p.inHand}
-              winnings={showdown?.winningsByPlayer[p.id] ?? 0}
-              isWinner={(showdown?.winningsByPlayer[p.id] ?? 0) > 0}
+              winnings={showdown?.wonByPlayer[p.id] ?? 0}
+              isWinner={(showdown?.wonByPlayer[p.id] ?? 0) > 0}
               lastAction={lastActions.get(p.seatIndex) ?? null}
             />
           ))}

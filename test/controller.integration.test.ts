@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeRng } from "../src/engine/rng.ts";
 import type { TableConfig } from "../src/game/config.ts";
 import { GameController } from "../src/game/controller.ts";
-import { humanPlayer, isHumansTurn } from "../src/game/selectors.ts";
+import { humanOptions, humanPlayer, isHumansTurn } from "../src/game/selectors.ts";
 
 const config: TableConfig = {
   tableSize: 6,
@@ -70,6 +70,39 @@ describe("GameController full-session runtime", () => {
     expect(stats.handsWon).toBeLessThanOrEqual(stats.handsPlayed);
     expect(stats.showdownsWon).toBeLessThanOrEqual(stats.showdownsSeen);
     expect(Number.isFinite(stats.netChips)).toBe(true);
+    controller.dispose();
+  });
+
+  it("does not record a lost all-in as a win when the unmatched chips come back", async () => {
+    const hu: TableConfig = { ...config, tableSize: 2, opponents: ["calling-station"] };
+    const controller = new GameController(hu, { rng: makeRng(3), botDelayMs: 0 });
+    controller.startSession(hu);
+    let wins = 0;
+    let refundedLosses = 0;
+    for (let hands = 0; hands < 80; ) {
+      await tick();
+      const { phase, state, showdown } = controller.getSnapshot();
+      if (phase === "showdown") {
+        hands += 1;
+        const hero = humanPlayer(state!)!;
+        const wonContestedPot = showdown!.awards.some(
+          (a) => a.eligiblePlayerIds.length > 1 && a.winnerIds.includes("hero"),
+        );
+        const botFolded = state!.players.some((p) => !p.isHuman && !p.inHand);
+        if (wonContestedPot || botFolded) wins += 1;
+        else if (hero.stack > 0) refundedLosses += 1;
+        controller.nextHand();
+      } else if (state && isHumansTurn(state)) {
+        const { canBetOrRaise, isBet, maxRaiseTo, canCheck } = humanOptions(state)!;
+        controller.humanAction(
+          canBetOrRaise
+            ? { type: isBet ? "bet" : "raise", playerId: "hero", amount: maxRaiseTo }
+            : { type: canCheck ? "check" : "call", playerId: "hero" },
+        );
+      }
+    }
+    expect(refundedLosses).toBeGreaterThan(0);
+    expect(controller.getSnapshot().stats.handsWon).toBe(wins);
     controller.dispose();
   });
 
