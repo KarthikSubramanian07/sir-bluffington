@@ -49,13 +49,23 @@ async function playHands(
 describe("GameController full-session runtime", () => {
   it("plays multiple hands end-to-end with correct chip conservation", async () => {
     const controller = new GameController(config, { rng: makeRng(12345), botDelayMs: 0 });
+    const totalsByHand = new Map<number, Set<number>>();
+    controller.subscribe(() => {
+      const { state } = controller.getSnapshot();
+      if (!state) return;
+      const totals = totalsByHand.get(state.handNumber) ?? new Set();
+      totals.add(state.players.reduce((sum, p) => sum + p.stack + p.committedTotal, 0));
+      totalsByHand.set(state.handNumber, totals);
+    });
     await playHands(controller, 8);
 
     const snap = controller.getSnapshot();
     expect(snap.stats.handsPlayed).toBe(8);
     expect(snap.phase).toBe("showdown");
-    // Every settled hand must leave a valid showdown result with conserved chips per pot.
     expect(snap.showdown).not.toBeNull();
+    // Rebuys add chips between hands, but never during one.
+    expect(totalsByHand.size).toBe(8);
+    for (const totals of totalsByHand.values()) expect(totals.size).toBe(1);
     for (const p of snap.state!.players) {
       expect(p.stack).toBeGreaterThanOrEqual(0);
     }
