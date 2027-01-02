@@ -191,10 +191,3 @@ export function playersInHand(state: GameState): Player[] {
 export function isHandFoldedOut(state: GameState): boolean {
   return playersInHand(state).length <= 1;
 }
-
-/** True when every remaining player is all-in (or only one can act), so the board runs out. */
-export function isBettingClosedForStreet(state: GameState): boolean {
-  const contesting = playersInHand(state);
-  const canAct = contesting.filter((p) => !p.isAllIn);
-  return canAct.length <= 1 && isBettingRoundComplete(state);
-}
