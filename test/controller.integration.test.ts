@@ -87,6 +87,27 @@ describe("GameController full-session runtime", () => {
     controller.dispose();
   });
 
+  it("keeps playing when the player leaves and sits back down during a bot's turn", async () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let leftDuringBotTurn = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const controller = new GameController(config, { rng: makeRng(seed), botDelayMs: 20 });
+      controller.startSession(config);
+      if (controller.getSnapshot().thinkingSeat !== null) leftDuringBotTurn += 1;
+      controller.leaveTable();
+      controller.startSession(config);
+
+      const reachedPlayer = () => {
+        const { phase, state } = controller.getSnapshot();
+        return phase === "showdown" || (state !== null && isHumansTurn(state));
+      };
+      for (let i = 0; i < 200 && !reachedPlayer(); i++) await wait(10);
+      expect(reachedPlayer(), `seed ${seed} stalled`).toBe(true);
+      controller.dispose();
+    }
+    expect(leftDuringBotTurn).toBeGreaterThan(0);
+  });
+
   it("supports a heads-up session", async () => {
     const hu: TableConfig = { ...config, tableSize: 2, opponents: ["sir-bluffington"] };
     const controller = new GameController(hu, { rng: makeRng(42), botDelayMs: 0 });
