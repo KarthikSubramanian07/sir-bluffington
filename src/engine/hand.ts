@@ -1,4 +1,4 @@
-import { isBettingRoundComplete, playersInHand } from "./betting.ts";
+import { playersInHand } from "./betting.ts";
 import type { Blinds, Card, GameState, PersonalityId, Player, Position, Street } from "./types.ts";
 
 export interface SeatConfig {
@@ -226,16 +226,4 @@ export function advanceStreet(state: GameState): GameState {
   }
   next.pot = totalCommitted(next);
   return next;
-}
-
-/** True when the current street's betting is done and we should move on. */
-export function streetSettled(state: GameState): boolean {
-  return isBettingRoundComplete(state);
-}
-
-/** True when the remaining players are all-in and the board should just be run out. */
-export function shouldRunOut(state: GameState): boolean {
-  const contesting = playersInHand(state);
-  if (contesting.length <= 1) return false; // that's a fold-out, handled separately
-  return contesting.filter((p) => !p.isAllIn).length <= 1;
 }

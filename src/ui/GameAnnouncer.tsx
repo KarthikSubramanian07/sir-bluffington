@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { totalCommitted } from "../engine/hand.ts";
 import type { Snapshot } from "../game/controller.ts";
-import { isHumansTurn } from "../game/selectors.ts";
+import { isHumansTurn, potSize } from "../game/selectors.ts";
 
 /**
  * Off-screen polite live region that announces turn, pot, pause, and showdown outcomes
@@ -22,12 +21,13 @@ export function GameAnnouncer({ snap }: { snap: Snapshot }) {
       return;
     }
 
-    const pot = totalCommitted(state);
+    const pot = potSize(state);
     parts.push(`Hand ${snap.handNumber}. Pot ${pot}.`);
 
     if (snap.phase === "showdown" && snap.showdown) {
-      const heroWon = (snap.showdown.winningsByPlayer.hero ?? 0) > 0;
+      const heroWon = (snap.showdown.wonByPlayer.hero ?? 0) > 0;
       const winners = snap.showdown.awards
+        .filter((a) => !a.isUncalledBet)
         .flatMap((a) => a.winnerIds)
         .map((id) => state.players.find((p) => p.id === id)?.name ?? id);
       const unique = [...new Set(winners)];

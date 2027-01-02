@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeRng } from "../src/engine/rng.ts";
 import type { TableConfig } from "../src/game/config.ts";
 import { GameController } from "../src/game/controller.ts";
-import { humanPlayer, isHumansTurn } from "../src/game/selectors.ts";
+import { humanOptions, humanPlayer, isHumansTurn } from "../src/game/selectors.ts";
 
 const config: TableConfig = {
   tableSize: 6,
@@ -49,13 +49,23 @@ async function playHands(
 describe("GameController full-session runtime", () => {
   it("plays multiple hands end-to-end with correct chip conservation", async () => {
     const controller = new GameController(config, { rng: makeRng(12345), botDelayMs: 0 });
+    const totalsByHand = new Map<number, Set<number>>();
+    controller.subscribe(() => {
+      const { state } = controller.getSnapshot();
+      if (!state) return;
+      const totals = totalsByHand.get(state.handNumber) ?? new Set();
+      totals.add(state.players.reduce((sum, p) => sum + p.stack + p.committedTotal, 0));
+      totalsByHand.set(state.handNumber, totals);
+    });
     await playHands(controller, 8);
 
     const snap = controller.getSnapshot();
     expect(snap.stats.handsPlayed).toBe(8);
     expect(snap.phase).toBe("showdown");
-    // Every settled hand must leave a valid showdown result with conserved chips per pot.
     expect(snap.showdown).not.toBeNull();
+    // Rebuys add chips between hands, but never during one.
+    expect(totalsByHand.size).toBe(8);
+    for (const totals of totalsByHand.values()) expect(totals.size).toBe(1);
     for (const p of snap.state!.players) {
       expect(p.stack).toBeGreaterThanOrEqual(0);
     }
@@ -73,6 +83,39 @@ describe("GameController full-session runtime", () => {
     controller.dispose();
   });
 
+  it("does not record a lost all-in as a win when the unmatched chips come back", async () => {
+    const hu: TableConfig = { ...config, tableSize: 2, opponents: ["calling-station"] };
+    const controller = new GameController(hu, { rng: makeRng(3), botDelayMs: 0 });
+    controller.startSession(hu);
+    let wins = 0;
+    let refundedLosses = 0;
+    for (let hands = 0; hands < 80; ) {
+      await tick();
+      const { phase, state, showdown } = controller.getSnapshot();
+      if (phase === "showdown") {
+        hands += 1;
+        const hero = humanPlayer(state!)!;
+        const wonContestedPot = showdown!.awards.some(
+          (a) => a.eligiblePlayerIds.length > 1 && a.winnerIds.includes("hero"),
+        );
+        const botFolded = state!.players.some((p) => !p.isHuman && !p.inHand);
+        if (wonContestedPot || botFolded) wins += 1;
+        else if (hero.stack > 0) refundedLosses += 1;
+        controller.nextHand();
+      } else if (state && isHumansTurn(state)) {
+        const { canBetOrRaise, isBet, maxRaiseTo, canCheck } = humanOptions(state)!;
+        controller.humanAction(
+          canBetOrRaise
+            ? { type: isBet ? "bet" : "raise", playerId: "hero", amount: maxRaiseTo }
+            : { type: canCheck ? "check" : "call", playerId: "hero" },
+        );
+      }
+    }
+    expect(refundedLosses).toBeGreaterThan(0);
+    expect(controller.getSnapshot().stats.handsWon).toBe(wins);
+    controller.dispose();
+  });
+
   it("records head-to-head vsBot stats after hands with bot contributions", async () => {
     const controller = new GameController(config, { rng: makeRng(2026), botDelayMs: 0 });
     await playHands(controller, 20);
@@ -85,6 +128,27 @@ describe("GameController full-session runtime", () => {
     // Net chips attributed across bots should equal human net (shares sum to delta each hand).
     expect(attributed).toBeCloseTo(stats.netChips, 5);
     controller.dispose();
+  });
+
+  it("keeps playing when the player leaves and sits back down during a bot's turn", async () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let leftDuringBotTurn = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const controller = new GameController(config, { rng: makeRng(seed), botDelayMs: 20 });
+      controller.startSession(config);
+      if (controller.getSnapshot().thinkingSeat !== null) leftDuringBotTurn += 1;
+      controller.leaveTable();
+      controller.startSession(config);
+
+      const reachedPlayer = () => {
+        const { phase, state } = controller.getSnapshot();
+        return phase === "showdown" || (state !== null && isHumansTurn(state));
+      };
+      for (let i = 0; i < 200 && !reachedPlayer(); i++) await wait(10);
+      expect(reachedPlayer(), `seed ${seed} stalled`).toBe(true);
+      controller.dispose();
+    }
+    expect(leftDuringBotTurn).toBeGreaterThan(0);
   });
 
   it("supports a heads-up session", async () => {

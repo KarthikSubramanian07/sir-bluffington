@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Action } from "../engine/types.ts";
 import type { HumanOptions } from "../game/selectors.ts";
+import { hasModifier, isPressTarget } from "./keys.ts";
 import "./actionbar.css";
 
 interface ActionBarProps {
@@ -43,33 +44,42 @@ export function ActionBar({ options, onAction }: ActionBarProps) {
   const checkCall = useCallback(() => {
     onAction({ type: canCheck ? "check" : "call", playerId: "hero" });
   }, [canCheck, onAction]);
-  const confirmRaise = useCallback(() => {
-    onAction({ type: isBet ? "bet" : "raise", playerId: "hero", amount });
-  }, [isBet, amount, onAction]);
+  const raiseTo = useCallback(
+    (to: number) => onAction({ type: isBet ? "bet" : "raise", playerId: "hero", amount: to }),
+    [isBet, onAction],
+  );
+
+  const canAllInOnly = canBetOrRaise && minRaiseTo === maxRaiseTo;
+  const sizing = raising && canBetOrRaise && !canAllInOnly;
+
+  // Start on the slider so arrows size the bet and Enter confirms it, whatever had focus before.
+  const sliderRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (sizing) sliderRef.current?.focus();
+  }, [sizing]);
 
   // Keyboard shortcuts (spec: keyboard-accessible).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement && e.target.type === "range") return;
+      if (hasModifier(e)) return;
       const k = e.key.toLowerCase();
       if (k === "f") fold();
       else if (k === "c") checkCall();
+      else if (k === "a" && canAllInOnly) raiseTo(maxRaiseTo);
       else if (k === "a" && canBetOrRaise) {
         setRaising(true);
         setAmount(maxRaiseTo);
-      } else if ((k === "r" || k === "b") && canBetOrRaise) {
+      } else if ((k === "r" || k === "b") && canBetOrRaise && !canAllInOnly) {
         setRaising(true);
-      } else if (k === "enter" && raising) confirmRaise();
+      } else if (k === "enter" && sizing && !isPressTarget(e.target)) raiseTo(amount);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fold, checkCall, confirmRaise, canBetOrRaise, maxRaiseTo, raising]);
-
-  const canAllInOnly = canBetOrRaise && minRaiseTo === maxRaiseTo;
+  }, [fold, checkCall, raiseTo, canBetOrRaise, canAllInOnly, maxRaiseTo, sizing, amount]);
 
   return (
     <div className="actionbar" role="group" aria-label="Your actions">
-      {raising && canBetOrRaise && !canAllInOnly ? (
+      {sizing ? (
         <div className="raise-panel">
           <div className="raise-top">
             <button
@@ -81,7 +91,8 @@ export function ActionBar({ options, onAction }: ActionBarProps) {
               ←
             </button>
             <div className="raise-amount num">{amount.toLocaleString("en-US")}</div>
-            <div className="raise-quick">
+            {/* Keep focus on the slider when a size is clicked, so Enter still confirms. */}
+            <div className="raise-quick" onMouseDown={(e) => e.preventDefault()}>
               {QUICK.map((q) => (
                 <button
                   type="button"
@@ -102,6 +113,7 @@ export function ActionBar({ options, onAction }: ActionBarProps) {
             </div>
           </div>
           <input
+            ref={sliderRef}
             className="raise-slider"
             type="range"
             min={minRaiseTo}
@@ -111,7 +123,11 @@ export function ActionBar({ options, onAction }: ActionBarProps) {
             aria-label={isBet ? "Bet amount" : "Raise to amount"}
             onChange={(e) => setAmount(Number(e.target.value))}
           />
-          <button type="button" className="btn btn--primary btn--block" onClick={confirmRaise}>
+          <button
+            type="button"
+            className="btn btn--primary btn--block"
+            onClick={() => raiseTo(amount)}
+          >
             {isBet ? "Bet" : "Raise to"} {amount.toLocaleString("en-US")}
           </button>
         </div>
@@ -128,9 +144,7 @@ export function ActionBar({ options, onAction }: ActionBarProps) {
               <button
                 type="button"
                 className="btn btn--primary action-btn"
-                onClick={() =>
-                  onAction({ type: isBet ? "bet" : "raise", playerId: "hero", amount: maxRaiseTo })
-                }
+                onClick={() => raiseTo(maxRaiseTo)}
               >
                 All-in {maxRaiseTo.toLocaleString("en-US")} <kbd>A</kbd>
               </button>

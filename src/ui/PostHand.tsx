@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import type { ShowdownResult } from "../engine/showdown.ts";
+import type { PotAward, ShowdownResult } from "../engine/showdown.ts";
 import type { GameState } from "../engine/types.ts";
 import type { LogEntry } from "../game/controller.ts";
 import "./posthand.css";
@@ -12,17 +12,19 @@ interface PostHandProps {
   onLeave: () => void;
 }
 
-const POT_LABEL = (i: number, total: number): string => {
-  if (total === 1) return "Pot";
+const potLabel = (awards: PotAward[], i: number): string => {
+  if (awards[i]!.isUncalledBet) return "Uncalled bet returned";
+  if (awards.filter((a) => !a.isUncalledBet).length === 1) return "Pot";
   return i === 0 ? "Main pot" : `Side pot ${i}`;
 };
 
 export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProps) {
   const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? id;
-  const heroWon = (showdown.winningsByPlayer.hero ?? 0) > 0;
+  const heroWon = (showdown.wonByPlayer.hero ?? 0) > 0;
   const notes = notableActions(log);
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -37,8 +39,7 @@ export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProp
         ),
       ].filter((el) => !el.hasAttribute("disabled") && el.tabIndex !== -1);
 
-    const first = focusables()[0];
-    first?.focus();
+    nextRef.current?.focus();
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -86,7 +87,7 @@ export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProp
           {showdown.awards.map((award, i) => (
             <div className="pot-award" key={i}>
               <div className="pot-award-top">
-                <span className="pot-award-label">{POT_LABEL(i, showdown.awards.length)}</span>
+                <span className="pot-award-label">{potLabel(showdown.awards, i)}</span>
                 <span className="pot-award-amount num">{award.amount.toLocaleString("en-US")}</span>
               </div>
               <div className="pot-award-winners">
@@ -119,7 +120,7 @@ export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProp
           <button type="button" className="btn btn--ghost" onClick={onLeave}>
             Leave table
           </button>
-          <button type="button" className="btn btn--primary btn--lg" onClick={onNext} autoFocus>
+          <button ref={nextRef} type="button" className="btn btn--primary btn--lg" onClick={onNext}>
             Next hand →
           </button>
         </div>

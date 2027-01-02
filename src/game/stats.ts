@@ -47,12 +47,6 @@ export function saveStats(stats: Stats): void {
   }
 }
 
-export function resetStats(): Stats {
-  const fresh = emptyStats();
-  saveStats(fresh);
-  return fresh;
-}
-
 export function showdownWinRate(stats: Stats): number {
   return stats.showdownsSeen === 0 ? 0 : stats.showdownsWon / stats.showdownsSeen;
 }

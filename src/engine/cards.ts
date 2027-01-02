@@ -96,7 +96,3 @@ export function cardsToStr(cards: readonly Card[]): string[] {
 export function cardId(card: Card): string {
   return cardToStr(card);
 }
-
-export function cardsEqual(a: Card, b: Card): boolean {
-  return a.rank === b.rank && a.suit === b.suit;
-}

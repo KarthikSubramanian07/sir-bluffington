@@ -120,4 +120,49 @@ describe("settleShowdown", () => {
     expect(res.winningsByPlayer).toEqual({ A: 45 });
     expect(res.awards.every((a) => a.handName === null)).toBe(true);
   });
+
+  it("returns an uncalled bet without counting it as a win", () => {
+    const contenders = [
+      player("A", 0, ["Kh", "Kd"], 200), // covers B, loses
+      player("B", 1, ["Ah", "Ad"], 60),
+    ];
+    const res = settleShowdown(
+      contenders,
+      board("2c", "7d", "9s", "Jh", "3c"),
+      0,
+      2,
+      defaultEvaluator,
+    );
+    expect(res.awards.map((a) => a.isUncalledBet)).toEqual([false, true]);
+    expect(res.winningsByPlayer).toEqual({ A: 140, B: 120 });
+    expect(res.wonByPlayer).toEqual({ B: 120 });
+  });
+
+  it("counts a side pot holding a folded player's chips as a win, even with one player left", () => {
+    const contenders = [
+      player("A", 0, ["Kh", "Kd"], 200),
+      player("B", 1, ["Ah", "Ad"], 60),
+      player("C", 2, ["Qh", "Qd"], 100, false), // put 40 into the side pot, then folded
+    ];
+    const res = settleShowdown(
+      contenders,
+      board("2c", "7d", "9s", "Jh", "3c"),
+      0,
+      3,
+      defaultEvaluator,
+    );
+    expect(res.awards.map((a) => a.isUncalledBet)).toEqual([false, false]);
+    expect(res.wonByPlayer).toEqual({ A: 180, B: 180 });
+  });
+
+  it("counts taking the pot after everyone folds as a win", () => {
+    const res = settleShowdown(
+      [player("A", 0, ["Ah", "Ad"], 30), player("B", 1, ["Kh", "Kd"], 10, false)],
+      [],
+      0,
+      2,
+      defaultEvaluator,
+    );
+    expect(res.wonByPlayer).toEqual({ A: 40 });
+  });
 });

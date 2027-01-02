@@ -23,6 +23,11 @@ export interface PotAward {
   /** Winning hand category, if a real showdown occurred (5-card board, >1 contender). */
   handName: string | null;
   handDescr: string | null;
+  /**
+   * True when this is only the part of a bet nobody matched, going back to its owner after a
+   * contested hand. It is paid like any pot but is not a win.
+   */
+  isUncalledBet: boolean;
 }
 
 export interface ShowdownResult {
@@ -30,6 +35,8 @@ export interface ShowdownResult {
   awards: PotAward[];
   /** Net chips awarded to each player id (only winners appear). */
   winningsByPlayer: Record<string, number>;
+  /** Chips each player actually won: `winningsByPlayer` without uncalled bets returned. */
+  wonByPlayer: Record<string, number>;
 }
 
 /**
@@ -57,7 +64,9 @@ export function settleShowdown(
 
   const byId = new Map(contenders.map((c) => [c.playerId, c]));
   const winningsByPlayer: Record<string, number> = {};
+  const wonByPlayer: Record<string, number> = {};
   const awards: PotAward[] = [];
+  const contested = contenders.filter((c) => c.inHand).length > 1;
 
   for (const pot of pots) {
     // Only still-in players with hole cards can win.
@@ -75,10 +84,13 @@ export function settleShowdown(
         oddChips: 0,
         handName: null,
         handDescr: null,
+        isUncalledBet: false,
       });
       continue;
     }
 
+    const isUncalledBet =
+      contested && eligible.length === 1 && pot.amount === unmatchedChips(eligible[0]!, contenders);
     const isRealShowdown = board.length === 5 && eligible.length > 1;
     const winnerIds =
       eligible.length === 1
@@ -110,6 +122,7 @@ export function settleShowdown(
         oddChips -= 1;
       }
       winningsByPlayer[id] = (winningsByPlayer[id] ?? 0) + share;
+      if (!isUncalledBet) wonByPlayer[id] = (wonByPlayer[id] ?? 0) + share;
     }
 
     let handName: string | null = null;
@@ -129,10 +142,17 @@ export function settleShowdown(
       oddChips: distributedOdd,
       handName,
       handDescr,
+      isUncalledBet,
     });
   }
 
-  return { pots, awards, winningsByPlayer };
+  return { pots, awards, winningsByPlayer, wonByPlayer };
+}
+
+/** Chips this player put in beyond what anyone else, folded or not, put in. */
+function unmatchedChips(player: Contender, all: Contender[]): number {
+  const others = all.filter((c) => c !== player).map((c) => c.committedTotal);
+  return player.committedTotal - Math.max(0, ...others);
 }
 
 /**

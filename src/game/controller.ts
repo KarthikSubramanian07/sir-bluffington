@@ -65,7 +65,11 @@ export class GameController {
   private listeners = new Set<() => void>();
   private rng: Rng;
   private equity = new EquityClient();
-  private running = false;
+  /**
+   * Identifies the `advance()` loop that currently drives the table. Starting a session
+   * drops it, so a loop still asleep in a bot's delay cannot block the next session.
+   */
+  private activeLoop: symbol | null = null;
   private cancelled = false;
   private botDelayMs: number;
   /** True when `message` was set by a rejected human action (cleared on next legal act). */
@@ -111,6 +115,7 @@ export class GameController {
 
   startSession(config: TableConfig): void {
     this.cancelled = false;
+    this.activeLoop = null;
     this.blinds = { sb: config.smallBlind, bb: config.bigBlind, ante: 0 };
     this.handNumber = 0;
     this.button = this.rng.int(config.tableSize);
@@ -231,10 +236,12 @@ export class GameController {
   }
 
   private async advance(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+    if (this.activeLoop) return;
+    const loop = Symbol("advance");
+    this.activeLoop = loop;
+    const stopped = () => this.cancelled || this.activeLoop !== loop;
     try {
-      while (!this.cancelled) {
+      while (!stopped()) {
         const s = this.snapshot.state;
         if (!s) break;
 
@@ -264,22 +271,24 @@ export class GameController {
 
         this.set({ thinkingSeat: actor.seatIndex });
         await this.delay(this.botDelayMs);
-        if (this.cancelled || this.snapshot.state !== s) break;
-        await this.waitWhilePaused();
-        if (this.cancelled || this.snapshot.state !== s) break;
+        if (stopped() || this.snapshot.state !== s) break;
+        await this.waitWhilePaused(stopped);
+        if (stopped() || this.snapshot.state !== s) break;
 
         const decision = await this.botDecision(s, actor);
-        if (this.cancelled || this.snapshot.state !== s) break;
+        if (stopped() || this.snapshot.state !== s) break;
         this.applyAndLog(decision.action, decision.reason);
       }
     } finally {
-      this.running = false;
-      this.set({ thinkingSeat: null });
+      if (this.activeLoop === loop) {
+        this.activeLoop = null;
+        this.set({ thinkingSeat: null });
+      }
     }
   }
 
-  private async waitWhilePaused(): Promise<void> {
-    while (this.snapshot.paused && !this.cancelled) {
+  private async waitWhilePaused(stopped: () => boolean): Promise<void> {
+    while (this.snapshot.paused && !stopped()) {
       await this.delay(120);
     }
   }
@@ -370,7 +379,7 @@ export class GameController {
 
     stats.handsPlayed += 1;
     stats.netChips += delta;
-    const humanWon = result.winningsByPlayer[HUMAN_ID] ?? 0;
+    const humanWon = result.wonByPlayer[HUMAN_ID] ?? 0;
     if (humanWon > 0) {
       stats.handsWon += 1;
       stats.biggestPotWon = Math.max(stats.biggestPotWon, humanWon);
