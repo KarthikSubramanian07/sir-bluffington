@@ -23,6 +23,7 @@ export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProp
   const notes = notableActions(log);
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -37,8 +38,7 @@ export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProp
         ),
       ].filter((el) => !el.hasAttribute("disabled") && el.tabIndex !== -1);
 
-    const first = focusables()[0];
-    first?.focus();
+    nextRef.current?.focus();
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -119,7 +119,7 @@ export function PostHand({ state, showdown, log, onNext, onLeave }: PostHandProp
           <button type="button" className="btn btn--ghost" onClick={onLeave}>
             Leave table
           </button>
-          <button type="button" className="btn btn--primary btn--lg" onClick={onNext} autoFocus>
+          <button ref={nextRef} type="button" className="btn btn--primary btn--lg" onClick={onNext}>
             Next hand →
           </button>
         </div>

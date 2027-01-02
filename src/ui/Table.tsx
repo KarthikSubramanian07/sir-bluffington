@@ -12,6 +12,7 @@ import { PostHand } from "./PostHand.tsx";
 import { Seat } from "./Seat.tsx";
 import { Wordmark } from "./Wordmark.tsx";
 import { PlayingCard } from "./cards/Card.tsx";
+import { hasModifier, isPressTarget } from "./keys.ts";
 import "./table.css";
 
 export function Table({ controller, snap }: { controller: GameController; snap: Snapshot }) {
@@ -19,14 +20,19 @@ export function Table({ controller, snap }: { controller: GameController; snap: 
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (phase === "showdown" && (e.key === "Enter" || e.key === " ")) {
+      if (hasModifier(e)) return;
+      if (
+        phase === "showdown" &&
+        (e.key === "Enter" || e.key === " ") &&
+        !isPressTarget(e.target)
+      ) {
         e.preventDefault();
         controller.nextHand();
       }
       if ((e.key === "p" || e.key === "P") && phase !== "showdown") {
         const t = e.target;
         if (
-          t instanceof HTMLInputElement ||
+          (t instanceof HTMLInputElement && t.type !== "range") ||
           t instanceof HTMLTextAreaElement ||
           t instanceof HTMLSelectElement
         )
