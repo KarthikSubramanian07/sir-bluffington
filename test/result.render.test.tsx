@@ -69,4 +69,9 @@ describe("hand result", () => {
     expect(container.querySelector(".seat--hero")?.className).not.toContain("seat--winner");
     expect(container.querySelector("[aria-live]")?.textContent).toContain("Winner: Rock.");
   });
+
+  it("keeps showing and announcing the pot after it is paid out", () => {
+    expect(container.querySelector("[aria-live]")?.textContent).toContain("Pot 260.");
+    expect(container.querySelector(".pot")?.getAttribute("aria-label")).toBe("Pot 260");
+  });
 });

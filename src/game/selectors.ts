@@ -1,5 +1,6 @@
 import { amountToCall, legalActions } from "../engine/betting.ts";
 import { totalCommitted } from "../engine/hand.ts";
+import { totalPot } from "../engine/sidepots.ts";
 import type { GameState, LegalAction, Player } from "../engine/types.ts";
 
 export const HUMAN_ID = "hero";
@@ -12,6 +13,11 @@ export function isHumansTurn(state: GameState): boolean {
   if (state.actor === null) return false;
   const actor = state.players.find((p) => p.seatIndex === state.actor);
   return actor?.isHuman ?? false;
+}
+
+/** The whole pot this hand. Settling clears what players put in, so then count the pots paid. */
+export function potSize(state: GameState): number {
+  return state.street === "showdown" ? totalPot(state.sidePots) : totalCommitted(state);
 }
 
 /** Legal actions plus derived numbers the action bar needs. */

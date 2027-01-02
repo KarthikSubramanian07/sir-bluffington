@@ -1,10 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { cardId } from "../engine/cards.ts";
-import { totalCommitted } from "../engine/hand.ts";
 import { defaultEvaluator } from "../engine/handEval.ts";
 import type { GameState } from "../engine/types.ts";
 import type { GameController, LogEntry, Snapshot } from "../game/controller.ts";
-import { humanOptions, isHumansTurn } from "../game/selectors.ts";
+import { humanOptions, isHumansTurn, potSize } from "../game/selectors.ts";
 import { ActionBar } from "./ActionBar.tsx";
 import { Chips } from "./Chips.tsx";
 import { GameAnnouncer } from "./GameAnnouncer.tsx";
@@ -55,7 +54,7 @@ export function Table({ controller, snap }: { controller: GameController; snap: 
   const positions = seatPositions(state.players.length);
   // Show the whole pot (all chips wagered this hand); current-street bets also sit in
   // front of players as chips, so the number only ever grows.
-  const potNow = totalCommitted(state);
+  const potNow = potSize(state);
   const humanTurn = isHumansTurn(state);
   const opts = humanTurn ? humanOptions(state) : null;
   const revealAll = phase === "showdown";
